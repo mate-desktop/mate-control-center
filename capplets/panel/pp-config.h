@@ -17,6 +17,15 @@
 
 G_BEGIN_DECLS
 
+#define ORIENT_TOP    1
+#define ORIENT_RIGHT  2
+#define ORIENT_BOTTOM 4
+#define ORIENT_LEFT   8
+
+#define BACKGROUND_NONE  0
+#define BACKGROUND_COLOR 1
+#define BACKGROUND_IMAGE 2
+
 typedef enum {
 	PP_ALIGN_START = 0,
 	PP_ALIGN_CENTER = 1,
@@ -50,8 +59,9 @@ char       *pp_config_toplevel_label     (const char *toplevel_id,
                                           GPtrArray  *monitors);
 
 char       *pp_config_toplevel_create    (GPtrArray  *monitors);
-gboolean    pp_config_toplevel_delete    (const char *toplevel_id);
-void        pp_config_reset_all          (void);
+gboolean    pp_config_toplevel_delete    (const char *toplevel_id,
+                                          gboolean    panel_running);
+void        pp_config_reset_all          (gboolean    panel_running);
 
 GPtrArray  *pp_config_objects            (const char *toplevel_id);
 void        pp_object_free               (PpObject   *object);
@@ -61,8 +71,10 @@ gboolean    pp_config_object_move        (const char *toplevel_id,
                                           GError    **error);
 void        pp_config_object_set_locked  (const char *object_id,
                                           gboolean    locked);
-void        pp_config_object_remove      (const char *object_id);
-gboolean    pp_config_object_can_edit    (PpObject   *object);
+void        pp_config_object_remove      (const char *object_id,
+                                          gboolean    panel_running);
+gboolean    pp_config_object_can_edit    (PpObject   *object,
+                                          gboolean    panel_running);
 gboolean    pp_config_edit_object        (PpObject   *object,
                                           GError    **error);
 

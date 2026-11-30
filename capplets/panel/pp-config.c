@@ -28,13 +28,13 @@
 #define OBJECT_PATH       "/org/mate/panel/objects/"
 #define GENERAL_PATH      "/org/mate/panel/general/"
 
-#define ORIENT_TOP    1
-#define ORIENT_RIGHT  2
-#define ORIENT_BOTTOM 4
-#define ORIENT_LEFT   8
-
 #define MAX_MOVE_STEPS 3
 #define PANEL_RESTART_DELAY_MS 1000
+
+typedef struct {
+	char *name;
+	char *icon;
+} AppletInfo;
 
 static GHashTable *applet_info = NULL;
 
@@ -371,9 +371,8 @@ pp_config_toplevel_create (GPtrArray *monitors)
 }
 
 static void
-delete_toplevel_internal (const char *toplevel_id_in, gboolean cleanup)
+delete_toplevel_internal (const char *toplevel_id, gboolean cleanup)
 {
-	g_autofree char *toplevel_id = g_strdup (toplevel_id_in);
 	char **objects = get_list ("object-id-list");
 	GPtrArray *keep = g_ptr_array_new ();
 	GPtrArray *removed = g_ptr_array_new ();
@@ -419,17 +418,15 @@ delete_toplevel_internal (const char *toplevel_id_in, gboolean cleanup)
 }
 
 gboolean
-pp_config_toplevel_delete (const char *toplevel_id)
+pp_config_toplevel_delete (const char *toplevel_id, gboolean panel_running)
 {
 	char **visible = pp_config_toplevel_ids ();
-	char *id = g_strdup (toplevel_id);
-	gboolean allowed = g_strv_length (visible) > 1 && list_contains (visible, id);
+	gboolean allowed = g_strv_length (visible) > 1 && list_contains (visible, toplevel_id);
 
 	g_strfreev (visible);
 	if (allowed)
-		delete_toplevel_internal (id, !pp_panel_is_running ());
+		delete_toplevel_internal (toplevel_id, !panel_running);
 
-	g_free (id);
 	return allowed;
 }
 
@@ -446,9 +443,8 @@ restart_panel_cb (gpointer user_data)
 }
 
 void
-pp_config_reset_all (void)
+pp_config_reset_all (gboolean panel_running)
 {
-	gboolean running = pp_panel_is_running ();
 	GPtrArray *empty = g_ptr_array_new ();
 	char **objects = get_list ("object-id-list");
 	char **toplevels = get_list ("toplevel-id-list");
@@ -458,7 +454,7 @@ pp_config_reset_all (void)
 	set_list ("toplevel-id-list", empty);
 	g_ptr_array_unref (empty);
 
-	if (!running) {
+	if (!panel_running) {
 		for (i = 0; objects[i] != NULL; i++)
 			reset_object (objects[i]);
 		for (i = 0; toplevels[i] != NULL; i++)
@@ -473,6 +469,14 @@ pp_config_reset_all (void)
 }
 
 static void
+applet_info_free (AppletInfo *info)
+{
+	g_free (info->name);
+	g_free (info->icon);
+	g_free (info);
+}
+
+static void
 load_applet_info (void)
 {
 	const char * const *dirs = g_get_system_data_dirs ();
@@ -480,7 +484,7 @@ load_applet_info (void)
 	guint r;
 	int i;
 
-	applet_info = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify) g_key_file_unref);
+	applet_info = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify) applet_info_free);
 
 	for (i = 0; dirs[i] != NULL; i++)
 		g_ptr_array_insert (roots, 0, g_build_filename (dirs[i], "mate-panel", "applets", NULL));
@@ -511,23 +515,19 @@ load_applet_info (void)
 				char **groups = g_key_file_get_groups (key_file, &n);
 
 				for (k = 0; k < n; k++) {
-					GKeyFile *entry;
-					char *name;
-					char *icon;
+					AppletInfo *info;
 
 					if (g_strcmp0 (groups[k], "Applet Factory") == 0)
 						continue;
 
-					name = g_key_file_get_locale_string (key_file, groups[k], "Name", NULL, NULL);
-					icon = g_key_file_get_string (key_file, groups[k], "Icon", NULL);
-					entry = g_key_file_new ();
-					g_key_file_set_string (entry, "e", "name", name ? name : groups[k]);
-					g_key_file_set_string (entry, "e", "icon", icon ? icon : "");
+					info = g_new0 (AppletInfo, 1);
+					info->name = g_key_file_get_locale_string (key_file, groups[k], "Name", NULL, NULL);
+					if (info->name == NULL)
+						info->name = g_strdup (groups[k]);
+					info->icon = g_key_file_get_string (key_file, groups[k], "Icon", NULL);
 					g_hash_table_replace (applet_info,
 							      g_strdup_printf ("%s::%s", factory, groups[k]),
-							      entry);
-					g_free (name);
-					g_free (icon);
+							      info);
 				}
 				g_strfreev (groups);
 				g_free (factory);
@@ -620,19 +620,16 @@ describe_object (PpObject *object, GSettings *settings)
 
 	if (g_strcmp0 (type, "applet") == 0) {
 		char *iid = g_settings_get_string (settings, "applet-iid");
-		GKeyFile *entry;
+		AppletInfo *info;
 
 		if (applet_info == NULL)
 			load_applet_info ();
 
-		entry = g_hash_table_lookup (applet_info, iid);
-		if (entry != NULL) {
-			char *icon = g_key_file_get_string (entry, "e", "icon", NULL);
-
-			object->name = g_key_file_get_string (entry, "e", "name", NULL);
-			if (icon != NULL && icon[0] != '\0')
-				object->icon = g_icon_new_for_string (icon, NULL);
-			g_free (icon);
+		info = g_hash_table_lookup (applet_info, iid);
+		if (info != NULL) {
+			object->name = g_strdup (info->name);
+			if (info->icon != NULL && info->icon[0] != '\0')
+				object->icon = g_icon_new_for_string (info->icon, NULL);
 		} else {
 			object->name = g_strdup (iid != NULL && iid[0] != '\0' ? iid : _("Applet"));
 		}
@@ -764,7 +761,7 @@ pp_config_objects (const char *toplevel_id)
 
 	g_ptr_array_sort_with_data (result, settings_compare, GINT_TO_POINTER (pack));
 
-	panel_order = pp_panel_is_running () ? pp_panel_get_objects (toplevel_id, NULL) : NULL;
+	panel_order = pp_panel_get_objects (toplevel_id, NULL);
 	if (panel_order != NULL) {
 		GHashTable *rank = g_hash_table_new (g_str_hash, g_str_equal);
 
@@ -810,6 +807,7 @@ pp_config_object_move (const char *toplevel_id, const char *object_id, int direc
 	if (start < 0)
 		return FALSE;
 
+	/* Crossing into another pack zone can take a move without changing the order. */
 	for (step = 0; step < MAX_MOVE_STEPS; step++) {
 		char **after;
 		int now;
@@ -818,7 +816,7 @@ pp_config_object_move (const char *toplevel_id, const char *object_id, int direc
 			break;
 
 		moved_any = TRUE;
-		after = pp_panel_get_objects (toplevel_id, error);
+		after = pp_panel_get_objects (toplevel_id, NULL);
 		now = index_in (after, object_id);
 		g_strfreev (after);
 
@@ -840,10 +838,9 @@ pp_config_object_set_locked (const char *object_id, gboolean locked)
 }
 
 void
-pp_config_object_remove (const char *object_id_in)
+pp_config_object_remove (const char *object_id, gboolean panel_running)
 {
-	g_autofree char *object_id = g_strdup (object_id_in);
-	gboolean cleanup = !pp_panel_is_running ();
+	gboolean cleanup = !panel_running;
 	GSettings *settings = pp_config_object (object_id);
 	char *attached = g_settings_get_string (settings, "attached-toplevel-id");
 
@@ -862,10 +859,10 @@ pp_config_object_remove (const char *object_id_in)
 }
 
 gboolean
-pp_config_object_can_edit (PpObject *object)
+pp_config_object_can_edit (PpObject *object, gboolean panel_running)
 {
 	if (g_strcmp0 (object->type, "drawer") == 0)
-		return pp_panel_is_running ();
+		return panel_running;
 
 	return g_strcmp0 (object->type, "launcher") == 0;
 }
@@ -925,17 +922,23 @@ gboolean
 pp_config_edit_object (PpObject *object, GError **error)
 {
 	GSubprocess *process;
+	GError *local_error = NULL;
 	char *target;
 
-	if (pp_panel_is_running ()) {
-		if (pp_panel_show_properties (object->id, error))
-			return TRUE;
-		if (error != NULL && *error != NULL)
-			return FALSE;
+	if (pp_panel_show_properties (object->id, &local_error))
+		return TRUE;
+
+	if (local_error == NULL) {
 		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
 				     _("This item has no properties to edit."));
 		return FALSE;
 	}
+
+	if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_CONNECTED)) {
+		g_propagate_error (error, local_error);
+		return FALSE;
+	}
+	g_clear_error (&local_error);
 
 	if (g_strcmp0 (object->type, "launcher") != 0 || object->launcher == NULL) {
 		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,

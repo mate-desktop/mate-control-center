@@ -146,13 +146,6 @@ make_label (const char *text, GtkWidget *mnemonic)
 }
 
 static GtkWidget *
-named (GtkWidget *widget, const char *name)
-{
-	gtk_widget_set_name (widget, name);
-	return widget;
-}
-
-static GtkWidget *
 page_box (void)
 {
 	GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
@@ -198,7 +191,7 @@ update_size_range (PpWindow *pw)
 	if (monitor == NULL)
 		monitor = pw->monitors->pdata[0];
 
-	max = (orientation == 1 || orientation == 4 ? monitor->geometry.height
+	max = (orientation == ORIENT_TOP || orientation == ORIENT_BOTTOM ? monitor->geometry.height
 						    : monitor->geometry.width) / MAX_SIZE_RATIO;
 	max = MAX (max, g_settings_get_int (pw->toplevel, "size"));
 	gtk_spin_button_set_range (GTK_SPIN_BUTTON (pw->size_spin), MIN_PANEL_SIZE, MAX (max, MIN_PANEL_SIZE));
@@ -347,7 +340,7 @@ build_general (PpWindow *pw)
 	gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
 	gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
 
-	combo = named (gtk_combo_box_text_new (), "orientation-combo");
+	combo = gtk_combo_box_text_new ();
 	gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), "top", C_("Orientation", "Top"));
 	gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), "bottom", C_("Orientation", "Bottom"));
 	gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), "left", C_("Orientation", "Left"));
@@ -358,7 +351,7 @@ build_general (PpWindow *pw)
 	gtk_grid_attach (GTK_GRID (grid), pw->orientation_label, 0, 0, 1, 1);
 	gtk_grid_attach (GTK_GRID (grid), combo, 1, 0, 2, 1);
 
-	pw->monitor_combo = named (gtk_combo_box_text_new (), "monitor-combo");
+	pw->monitor_combo = gtk_combo_box_text_new ();
 	gtk_widget_set_hexpand (pw->monitor_combo, TRUE);
 	pw->monitor_label = make_label (_("_Monitor:"), pw->monitor_combo);
 	gtk_grid_attach (GTK_GRID (grid), pw->monitor_label, 0, 1, 1, 1);
@@ -366,7 +359,7 @@ build_general (PpWindow *pw)
 	fill_monitor_combo (pw);
 	g_signal_connect (pw->monitor_combo, "changed", G_CALLBACK (monitor_combo_changed_cb), pw);
 
-	spin = named (gtk_spin_button_new_with_range (MIN_PANEL_SIZE, 256, 1), "size-spin");
+	spin = gtk_spin_button_new_with_range (MIN_PANEL_SIZE, 256, 1);
 	pw->size_spin = spin;
 	update_size_range (pw);
 	gtk_grid_attach (GTK_GRID (grid), make_label (_("_Size:"), spin), 0, 2, 1, 1);
@@ -374,10 +367,10 @@ build_general (PpWindow *pw)
 	gtk_grid_attach (GTK_GRID (grid), make_label (_("pixels"), NULL), 2, 2, 1, 1);
 	gtk_box_pack_start (GTK_BOX (box), grid, FALSE, FALSE, 0);
 
-	expand = named (gtk_check_button_new_with_mnemonic (_("E_xpand")), "expand-toggle");
-	autohide = named (gtk_check_button_new_with_mnemonic (_("_Autohide")), "autohide-toggle");
-	buttons = named (gtk_check_button_new_with_mnemonic (_("Show hide _buttons")), "buttons-toggle");
-	arrows = named (gtk_check_button_new_with_mnemonic (_("Arro_ws on hide buttons")), "arrows-toggle");
+	expand = gtk_check_button_new_with_mnemonic (_("E_xpand"));
+	autohide = gtk_check_button_new_with_mnemonic (_("_Autohide"));
+	buttons = gtk_check_button_new_with_mnemonic (_("Show hide _buttons"));
+	arrows = gtk_check_button_new_with_mnemonic (_("Arro_ws on hide buttons"));
 	pw->arrows_toggle = arrows;
 
 	gtk_box_pack_start (GTK_BOX (box), expand, FALSE, FALSE, 0);
@@ -405,8 +398,8 @@ background_update_sensitivity (PpWindow *pw)
 {
 	int type = g_settings_get_enum (pw->background, "type");
 
-	gtk_widget_set_sensitive (pw->color_widgets, type == 1);
-	gtk_widget_set_sensitive (pw->image_widgets, type == 2);
+	gtk_widget_set_sensitive (pw->color_widgets, type == BACKGROUND_COLOR);
+	gtk_widget_set_sensitive (pw->image_widgets, type == BACKGROUND_IMAGE);
 }
 
 static void
@@ -421,8 +414,8 @@ background_sync (PpWindow *pw)
 
 	pw->updating = TRUE;
 
-	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (type == 1 ? pw->radio_color :
-							 type == 2 ? pw->radio_image : pw->radio_none), TRUE);
+	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (type == BACKGROUND_COLOR ? pw->radio_color :
+							 type == BACKGROUND_IMAGE ? pw->radio_image : pw->radio_none), TRUE);
 
 	if (!gdk_rgba_parse (&color, color_string))
 		gdk_rgba_parse (&color, "rgb(0,0,0)");
@@ -448,15 +441,15 @@ background_sync (PpWindow *pw)
 static void
 background_type_toggled_cb (GtkToggleButton *button, PpWindow *pw)
 {
-	int type = 0;
+	int type = BACKGROUND_NONE;
 
 	if (pw->updating || !gtk_toggle_button_get_active (button))
 		return;
 
 	if (GTK_WIDGET (button) == pw->radio_color)
-		type = 1;
+		type = BACKGROUND_COLOR;
 	else if (GTK_WIDGET (button) == pw->radio_image)
-		type = 2;
+		type = BACKGROUND_IMAGE;
 
 	g_settings_set_enum (pw->background, "type", type);
 	background_update_sensitivity (pw);
@@ -531,11 +524,11 @@ build_background (PpWindow *pw)
 
 	clear_container (box);
 
-	pw->radio_none = named (gtk_radio_button_new_with_mnemonic (NULL, _("_None (use system theme)")), "background-none");
-	pw->radio_color = named (gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_none),
-										 _("Solid c_olor")), "background-color");
-	pw->radio_image = named (gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_none),
-										 _("Background _image")), "background-image");
+	pw->radio_none = gtk_radio_button_new_with_mnemonic (NULL, _("_None (use system theme)"));
+	pw->radio_color = gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_none),
+									  _("Solid c_olor"));
+	pw->radio_image = gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_none),
+									  _("Background _image"));
 
 	gtk_box_pack_start (GTK_BOX (box), pw->radio_none, FALSE, FALSE, 0);
 	gtk_box_pack_start (GTK_BOX (box), pw->radio_color, FALSE, FALSE, 0);
@@ -544,12 +537,12 @@ build_background (PpWindow *pw)
 	gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
 	gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
 
-	pw->color_button = named (gtk_color_button_new (), "color-button");
+	pw->color_button = gtk_color_button_new ();
 	gtk_widget_set_halign (pw->color_button, GTK_ALIGN_START);
 	gtk_grid_attach (GTK_GRID (grid), make_label (_("Co_lor:"), pw->color_button), 0, 0, 1, 1);
 	gtk_grid_attach (GTK_GRID (grid), pw->color_button, 1, 0, 1, 1);
 
-	pw->opacity_scale = named (gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1), "opacity-scale");
+	pw->opacity_scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
 	gtk_scale_set_draw_value (GTK_SCALE (pw->opacity_scale), FALSE);
 	gtk_widget_set_hexpand (pw->opacity_scale, TRUE);
 	scale_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
@@ -570,8 +563,8 @@ build_background (PpWindow *pw)
 	gtk_box_pack_start (GTK_BOX (box), pw->radio_image, FALSE, FALSE, 0);
 
 	image_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-	pw->image_chooser = named (gtk_file_chooser_button_new (_("Select Background Image"),
-								GTK_FILE_CHOOSER_ACTION_OPEN), "image-chooser");
+	pw->image_chooser = gtk_file_chooser_button_new (_("Select Background Image"),
+							 GTK_FILE_CHOOSER_ACTION_OPEN);
 	filter = gtk_file_filter_new ();
 	gtk_file_filter_set_name (filter, _("Images"));
 	gtk_file_filter_add_pixbuf_formats (filter);
@@ -581,16 +574,16 @@ build_background (PpWindow *pw)
 	gtk_box_pack_start (GTK_BOX (chooser_row), pw->image_chooser, TRUE, TRUE, 0);
 	gtk_box_pack_start (GTK_BOX (image_box), chooser_row, FALSE, FALSE, 0);
 
-	pw->radio_tile = named (gtk_radio_button_new_with_mnemonic (NULL, _("_Tile")), "style-tile");
-	pw->radio_scale = named (gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_tile),
-										 _("_Scale")), "style-scale");
-	pw->radio_stretch = named (gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_tile),
-										   _("St_retch")), "style-stretch");
+	pw->radio_tile = gtk_radio_button_new_with_mnemonic (NULL, _("_Tile"));
+	pw->radio_scale = gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_tile),
+									  _("_Scale"));
+	pw->radio_stretch = gtk_radio_button_new_with_mnemonic_from_widget (GTK_RADIO_BUTTON (pw->radio_tile),
+									    _("St_retch"));
 	gtk_box_pack_start (GTK_BOX (image_box), pw->radio_tile, FALSE, FALSE, 0);
 	gtk_box_pack_start (GTK_BOX (image_box), pw->radio_scale, FALSE, FALSE, 0);
 	gtk_box_pack_start (GTK_BOX (image_box), pw->radio_stretch, FALSE, FALSE, 0);
 
-	rotate = named (gtk_check_button_new_with_mnemonic (_("Rotate image when panel is _vertical")), "rotate-toggle");
+	rotate = gtk_check_button_new_with_mnemonic (_("Rotate image when panel is _vertical"));
 	gtk_box_pack_start (GTK_BOX (image_box), rotate, FALSE, FALSE, 0);
 	g_settings_bind (pw->background, "rotate", rotate, "active", G_SETTINGS_BIND_DEFAULT);
 
@@ -765,7 +758,7 @@ refresh_objects (PpWindow *pw)
 						   COL_ICON, object->icon,
 						   COL_NAME, object->name,
 						   COL_ID, object->id,
-						   COL_EDITABLE, pp_config_object_can_edit (object),
+						   COL_EDITABLE, pp_config_object_can_edit (object, pw->panel_running),
 						   -1);
 
 		if (selected != NULL && g_strcmp0 (selected, object->id) == 0)
@@ -815,11 +808,8 @@ static void
 add_clicked_cb (GtkButton *button, PpWindow *pw)
 {
 	GError *error = NULL;
-	char *toplevel = g_strdup (pw->toplevel_id);
-	gboolean shown = pp_panel_add_to_panel (toplevel, &error);
 
-	g_free (toplevel);
-	if (!shown) {
+	if (!pp_panel_add_to_panel (pw->toplevel_id, &error)) {
 		show_error (pw, _("Could not open the Add to Panel dialog"),
 			    error != NULL ? error->message : NULL);
 		g_clear_error (&error);
@@ -834,7 +824,7 @@ remove_clicked_cb (GtkButton *button, PpWindow *pw)
 	if (id == NULL)
 		return;
 
-	pp_config_object_remove (id);
+	pp_config_object_remove (id, pw->panel_running);
 	g_free (id);
 	refresh_objects (pw);
 }
@@ -896,20 +886,16 @@ static void
 move_selected (PpWindow *pw, int direction)
 {
 	char *id = selected_object_id (pw);
-	char *toplevel = g_strdup (pw->toplevel_id);
 	GError *error = NULL;
 
-	if (id == NULL) {
-		g_free (toplevel);
+	if (id == NULL)
 		return;
-	}
 
-	if (!pp_config_object_move (toplevel, id, direction, &error) && error != NULL) {
+	if (!pp_config_object_move (pw->toplevel_id, id, direction, &error) && error != NULL) {
 		show_error (pw, _("Could not move this item"), error->message);
 		g_clear_error (&error);
 	}
 
-	g_free (toplevel);
 	g_free (id);
 	refresh_objects (pw);
 }
@@ -936,7 +922,7 @@ row_activated_cb (GtkTreeView *tree, GtkTreePath *path, GtkTreeViewColumn *colum
 static GtkWidget *
 side_button (const char *label, const char *icon, const char *name, const char *tooltip)
 {
-	GtkWidget *button = named (gtk_button_new_with_mnemonic (label), name);
+	GtkWidget *button = gtk_button_new_with_mnemonic (label);
 
 	gtk_button_set_image (GTK_BUTTON (button), gtk_image_new_from_icon_name (icon, GTK_ICON_SIZE_BUTTON));
 	gtk_button_set_always_show_image (GTK_BUTTON (button), TRUE);
@@ -964,7 +950,7 @@ build_applets (PpWindow *pw)
 
 	clear_container (box);
 
-	pw->info_bar = named (gtk_info_bar_new (), "panel-not-running");
+	pw->info_bar = gtk_info_bar_new ();
 	gtk_info_bar_set_message_type (GTK_INFO_BAR (pw->info_bar), GTK_MESSAGE_WARNING);
 	label = gtk_label_new (_("The panel is not running. Adding and moving items is unavailable."));
 	gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
@@ -982,7 +968,7 @@ build_applets (PpWindow *pw)
 
 	pw->store = gtk_list_store_new (N_COLS, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_ICON,
 					G_TYPE_STRING, G_TYPE_STRING, G_TYPE_BOOLEAN);
-	pw->tree = named (gtk_tree_view_new_with_model (GTK_TREE_MODEL (pw->store)), "items-tree");
+	pw->tree = gtk_tree_view_new_with_model (GTK_TREE_MODEL (pw->store));
 	gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (pw->tree), FALSE);
 	g_object_unref (pw->store);
 
@@ -1187,7 +1173,7 @@ remove_panel_clicked_cb (GtkButton *button, PpWindow *pw)
 
 	{
 		char *id = g_strdup (pw->toplevel_id);
-		gboolean deleted = pp_config_toplevel_delete (id);
+		gboolean deleted = pp_config_toplevel_delete (id, pw->panel_running);
 
 		g_free (id);
 		if (!deleted)
@@ -1207,7 +1193,7 @@ reset_clicked_cb (GtkButton *button, PpWindow *pw)
 		      _("_Reset")))
 		return;
 
-	pp_config_reset_all ();
+	pp_config_reset_all (pw->panel_running);
 	rebuild_combo (pw, NULL);
 }
 
@@ -1317,7 +1303,7 @@ window_destroy_cb (GtkWidget *widget, PpWindow *pw)
 static GtkWidget *
 dialog_button (const char *label, const char *icon, const char *name)
 {
-	GtkWidget *button = named (gtk_button_new_with_mnemonic (label), name);
+	GtkWidget *button = gtk_button_new_with_mnemonic (label);
 
 	gtk_button_set_image (GTK_BUTTON (button), gtk_image_new_from_icon_name (icon, GTK_ICON_SIZE_BUTTON));
 	return button;
@@ -1347,7 +1333,7 @@ pp_window_new (GtkApplication *application)
 	vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
 	gtk_container_add (GTK_CONTAINER (pw->window), vbox);
 
-	pw->lockdown_bar = named (gtk_info_bar_new (), "locked-down");
+	pw->lockdown_bar = gtk_info_bar_new ();
 	gtk_info_bar_set_message_type (GTK_INFO_BAR (pw->lockdown_bar), GTK_MESSAGE_INFO);
 	{
 		GtkWidget *label = gtk_label_new (_("The panels have been locked down by your administrator. "
@@ -1358,15 +1344,14 @@ pp_window_new (GtkApplication *application)
 		gtk_container_add (GTK_CONTAINER (gtk_info_bar_get_content_area (GTK_INFO_BAR (pw->lockdown_bar))), label);
 	}
 	gtk_widget_set_no_show_all (pw->lockdown_bar, TRUE);
-	gtk_widget_show (gtk_info_bar_get_content_area (GTK_INFO_BAR (pw->lockdown_bar)));
 	gtk_widget_show_all (gtk_info_bar_get_content_area (GTK_INFO_BAR (pw->lockdown_bar)));
 	gtk_box_pack_start (GTK_BOX (vbox), pw->lockdown_bar, FALSE, FALSE, 0);
 
 	top = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-	pw->combo = named (gtk_combo_box_text_new (), "panel-combo");
+	pw->combo = gtk_combo_box_text_new ();
 	gtk_widget_set_hexpand (pw->combo, TRUE);
-	pw->add_panel = named (gtk_button_new_from_icon_name ("list-add", GTK_ICON_SIZE_BUTTON), "panel-add");
-	pw->remove_panel = named (gtk_button_new_from_icon_name ("list-remove", GTK_ICON_SIZE_BUTTON), "panel-remove");
+	pw->add_panel = gtk_button_new_from_icon_name ("list-add", GTK_ICON_SIZE_BUTTON);
+	pw->remove_panel = gtk_button_new_from_icon_name ("list-remove", GTK_ICON_SIZE_BUTTON);
 	gtk_widget_set_tooltip_text (pw->add_panel, _("Create a new panel"));
 	gtk_widget_set_tooltip_text (pw->remove_panel, _("Delete the selected panel"));
 	gtk_box_pack_start (GTK_BOX (top), make_label (_("_Panel:"), pw->combo), FALSE, FALSE, 0);
@@ -1375,7 +1360,7 @@ pp_window_new (GtkApplication *application)
 	gtk_box_pack_start (GTK_BOX (top), pw->remove_panel, FALSE, FALSE, 0);
 	gtk_box_pack_start (GTK_BOX (vbox), top, FALSE, FALSE, 0);
 
-	pw->notebook = named (gtk_notebook_new (), "notebook");
+	pw->notebook = gtk_notebook_new ();
 	pw->general_page = page_box ();
 	pw->background_page = page_box ();
 	pw->applets_page = page_box ();

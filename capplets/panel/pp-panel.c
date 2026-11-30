@@ -46,28 +46,28 @@ call_shell (const char          *method,
 					      CALL_TIMEOUT_MS, NULL, error);
 	g_object_unref (connection);
 
-	if (result == NULL && error != NULL && *error != NULL &&
-	    (g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD) ||
-	     g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT) ||
-	     g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_INTERFACE))) {
+	if (result != NULL || error == NULL || *error == NULL)
+		return result;
+
+	if (g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD) ||
+	    g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT) ||
+	    g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_INTERFACE)) {
 		g_clear_error (error);
 		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
 				     _("The running panel does not support this feature. "
 				       "Please update MATE Panel."));
-	} else if (result == NULL && error != NULL && *error != NULL &&
-		   g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED)) {
+	} else if (g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED)) {
 		g_clear_error (error);
 		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
 				     _("The panels have been locked down by your administrator."));
-	} else if (result == NULL && error != NULL && *error != NULL &&
-		   (g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN) ||
-		    g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_NAME_HAS_NO_OWNER))) {
+	} else if (g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN) ||
+		   g_error_matches (*error, G_DBUS_ERROR, G_DBUS_ERROR_NAME_HAS_NO_OWNER)) {
 		g_clear_error (error);
 		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_CONNECTED,
 				     _("The panel is not running."));
 	}
 
-	return result;
+	return NULL;
 }
 
 gboolean
