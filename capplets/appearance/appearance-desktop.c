@@ -156,12 +156,32 @@ wp_props_load_wallpaper (gchar *key,
   gtk_list_store_set (GTK_LIST_STORE (data->wp_model), &iter,
                       0, pixbuf,
                       1, item,
+                      2, item->name,
                       -1);
 
   if (pixbuf != NULL)
     g_object_unref (pixbuf);
 
   path = gtk_tree_model_get_path (data->wp_model, &iter);
+
+  /* Expose the wallpaper name to assistive technologies. */
+  {
+    AtkObject *view_accessible;
+    AtkObject *item_accessible;
+
+    view_accessible = gtk_widget_get_accessible (
+        GTK_WIDGET (data->wp_view));
+
+    item_accessible = atk_object_ref_accessible_child (
+        view_accessible, gtk_tree_path_get_indices (path)[0]);
+
+    if (item_accessible != NULL)
+      {
+        atk_object_set_name (item_accessible, item->name);
+        g_object_unref (item_accessible);
+      }
+  }
+
   item->rowref = gtk_tree_row_reference_new (data->wp_model, path);
   g_signal_connect (item->bg, "changed", G_CALLBACK (on_item_changed), data);
   gtk_tree_path_free (path);
@@ -1253,8 +1273,9 @@ desktop_init (AppearanceData *data,
                            G_CALLBACK (wp_color2_changed),
                            data);
 
-  data->wp_model = GTK_TREE_MODEL (gtk_list_store_new (2, GDK_TYPE_PIXBUF,
-                                                       G_TYPE_POINTER));
+  data->wp_model = GTK_TREE_MODEL (gtk_list_store_new (3, GDK_TYPE_PIXBUF,
+                                                       G_TYPE_POINTER,
+                                                       G_TYPE_STRING));
 
   data->wp_view = GTK_ICON_VIEW (appearance_capplet_get_widget (data, "wp_view"));
   gtk_icon_view_set_model (data->wp_view, GTK_TREE_MODEL (data->wp_model));
@@ -1287,6 +1308,8 @@ desktop_init (AppearanceData *data,
                     (GCallback) wp_selected_changed_cb, data);
   g_signal_connect (data->wp_view, "button-press-event",
                     G_CALLBACK (wp_button_press_cb), data);
+
+  gtk_icon_view_set_text_column (data->wp_view, 2);
 
   data->frame = -1;
 
