@@ -12,6 +12,7 @@ infoend() {
 requires=(
 	ccache # Use ccache to speed up build
 	meson  # Used for meson build
+	vala  # Used for the night-light capplet
 )
 
 requires+=(
