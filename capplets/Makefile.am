@@ -8,6 +8,7 @@ SUBDIRS = \
 	keybindings \
 	mouse \
 	network \
+	night-light \
 	windows \
 	about-me \
 	system-info
@@ -25,6 +26,7 @@ DIST_SUBDIRS = \
 	keyboard \
 	mouse \
 	network \
+	night-light \
 	time-admin \
 	windows \
 	display \
