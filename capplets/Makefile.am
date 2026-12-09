@@ -9,6 +9,7 @@ SUBDIRS = \
 	mouse \
 	network \
 	panel \
+	night-light \
 	windows \
 	about-me \
 	system-info
@@ -27,6 +28,7 @@ DIST_SUBDIRS = \
 	mouse \
 	network \
 	panel \
+	night-light \
 	time-admin \
 	windows \
 	display \
