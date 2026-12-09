@@ -15,6 +15,7 @@ MATE_MAINTAINER_MODE_DEFINES
 
 AC_PROG_CC
 AM_PROG_CC_C_O
+AM_PROG_VALAC([0.40])
 AC_STDC_HEADERS
 AM_PROG_LIBTOOL
 AC_PATH_PROG([GLA11Y], [gla11y], [true])
@@ -318,6 +319,7 @@ capplets/keyboard/Makefile
 capplets/mouse/Makefile
 capplets/system-info/Makefile
 capplets/network/Makefile
+capplets/night-light/Makefile
 capplets/time-admin/Makefile
 capplets/time-admin/src/Makefile
 capplets/time-admin/data/Makefile

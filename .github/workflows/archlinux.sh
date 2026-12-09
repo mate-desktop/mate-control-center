@@ -13,6 +13,7 @@ requires=(
 	ccache # Use ccache to speed up build
 	clang  # Build with clang on Archlinux
 	meson  # Used for meson build
+	vala  # Used for the night-light capplet
 )
 
 requires+=(
