@@ -15,6 +15,8 @@ MATE_MAINTAINER_MODE_DEFINES
 
 AC_PROG_CC
 AM_PROG_CC_C_O
+AM_PROG_VALAC([0.48],,
+  [AC_MSG_WARN([valac >= 0.48 not found: building the panel capplet from git needs it])])
 AC_STDC_HEADERS
 AM_PROG_LIBTOOL
 AC_PATH_PROG([GLA11Y], [gla11y], [true])

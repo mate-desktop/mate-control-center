@@ -32,6 +32,7 @@ requires+=(
 	polkitd
 	python3-lxml
 	shared-mime-info
+	valac
 	xsltproc
 )
 

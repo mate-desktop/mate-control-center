@@ -34,6 +34,7 @@ requires+=(
 	mate-menus
 	polkit
 	udisks2
+	vala
 	which
 	yelp-tools
 )
