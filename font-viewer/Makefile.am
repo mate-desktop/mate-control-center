@@ -47,7 +47,7 @@ install-desktop-database: install-desktopDATA
 	update-desktop-database $(DESTDIR)$(desktopdir)
 
 uninstall-local:
-	rm -f $(DESTDIR)$(desktopdir)/mimeinfo.cache
+	rm -f $(DESTDIR)$(desktopdir)/mimeinfo.cache $(DESTDIR)$(desktopdir)/intent.cache
 
 CLEANFILES = \
 	$(desktop_DATA) \
