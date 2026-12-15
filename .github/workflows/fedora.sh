@@ -45,6 +45,7 @@ requires+=(
 	redhat-rpm-config
 	startup-notification-devel
 	systemd-devel
+	vala
 	which
 )
 
