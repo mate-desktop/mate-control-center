@@ -320,6 +320,7 @@ capplets/keyboard/Makefile
 capplets/mouse/Makefile
 capplets/system-info/Makefile
 capplets/network/Makefile
+capplets/night-light/Makefile
 capplets/time-admin/Makefile
 capplets/time-admin/src/Makefile
 capplets/time-admin/data/Makefile
