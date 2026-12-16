@@ -597,28 +597,28 @@ theme_message_area_update (AppearanceData *data)
     if (!show_apply_font && theme->documents_font) {
       font = g_settings_get_string (data->interface_settings, DOCUMENT_FONT_KEY);
       show_apply_font =
-          (!font || strcmp (theme->application_font, font) != 0);
+          (!font || strcmp (theme->documents_font, font) != 0);
       g_free (font);
     }
 
     if (data->caja_settings && !show_apply_font && theme->desktop_font) {
       font = g_settings_get_string (data->caja_settings, DESKTOP_FONT_KEY);
       show_apply_font =
-          (!font || strcmp (theme->application_font, font) != 0);
+          (!font || strcmp (theme->desktop_font, font) != 0);
       g_free (font);
     }
 
     if (!show_apply_font && theme->windowtitle_font) {
       font = g_settings_get_string (data->marco_settings, WINDOW_TITLE_FONT_KEY);
       show_apply_font =
-          (!font || strcmp (theme->application_font, font) != 0);
+          (!font || strcmp (theme->windowtitle_font, font) != 0);
       g_free (font);
     }
 
     if (!show_apply_font && theme->monospace_font) {
       font = g_settings_get_string (data->interface_settings, MONOSPACE_FONT_KEY);
       show_apply_font =
-          (!font || strcmp (theme->application_font, font) != 0);
+          (!font || strcmp (theme->monospace_font, font) != 0);
       g_free (font);
     }
 
