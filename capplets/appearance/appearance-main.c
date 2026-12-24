@@ -37,6 +37,7 @@ static AppearanceData *
 init_appearance_data (int *argc, char ***argv, GOptionContext *context)
 {
   AppearanceData *data = NULL;
+  GdkMonitor *monitor;
   GtkBuilder *ui;
 
   theme_thumbnail_factory_init (*argc, *argv);
@@ -76,7 +77,12 @@ init_appearance_data (int *argc, char ***argv, GOptionContext *context)
   data->mouse_settings = g_settings_new (MOUSE_SCHEMA);
   data->font_settings = g_settings_new (FONT_RENDER_SCHEMA);
   data->ui = ui;
-  data->thumb_factory = mate_desktop_thumbnail_factory_new (MATE_DESKTOP_THUMBNAIL_SIZE_NORMAL);
+  /* 128 px thumbnails are too small for a HiDPI screen. */
+  monitor = gdk_display_get_monitor (gdk_display_get_default (), 0);
+  data->thumb_factory = mate_desktop_thumbnail_factory_new (
+      monitor != NULL && gdk_monitor_get_scale_factor (monitor) >= 2
+          ? MATE_DESKTOP_THUMBNAIL_SIZE_LARGE
+          : MATE_DESKTOP_THUMBNAIL_SIZE_NORMAL);
 
   return data;
 }

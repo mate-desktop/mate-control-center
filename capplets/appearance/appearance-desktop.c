@@ -901,12 +901,16 @@ get_monitor_aspect_ratio_for_widget (GtkWidget *widget)
 
 #define LIST_IMAGE_SIZE 108
 
+/* As many pixels as the screen can show: twice the size at scale 2.  The cell
+ * draws them in the same room, see thumbnail_cell_data_func. */
 static void
 compute_thumbnail_sizes (AppearanceData *data)
 {
   gdouble aspect;
+  gint scale;
 
   aspect = get_monitor_aspect_ratio_for_widget (GTK_WIDGET (data->wp_view));
+  scale = gtk_widget_get_scale_factor (GTK_WIDGET (data->wp_view));
   if (aspect > 1) {
     /* portrait */
     data->thumb_width = LIST_IMAGE_SIZE / aspect;
@@ -915,6 +919,33 @@ compute_thumbnail_sizes (AppearanceData *data)
     data->thumb_width = LIST_IMAGE_SIZE;
     data->thumb_height = LIST_IMAGE_SIZE * aspect;
   }
+  data->thumb_width *= scale;
+  data->thumb_height *= scale;
+}
+
+static void
+thumbnail_cell_data_func (GtkCellLayout *layout,
+                          GtkCellRenderer *renderer,
+                          GtkTreeModel *model,
+                          GtkTreeIter *iter,
+                          gpointer user_data)
+{
+  GdkPixbuf *pixbuf = NULL;
+  cairo_surface_t *surface = NULL;
+
+  gtk_tree_model_get (model, iter, 0, &pixbuf, -1);
+
+  if (pixbuf) {
+    gint bigger = MAX (gdk_pixbuf_get_width (pixbuf), gdk_pixbuf_get_height (pixbuf));
+
+    surface = gdk_cairo_surface_create_from_pixbuf (pixbuf, MAX (bigger / LIST_IMAGE_SIZE, 1), NULL);
+    g_object_unref (pixbuf);
+  }
+
+  g_object_set (renderer, "surface", surface, NULL);
+
+  if (surface)
+    cairo_surface_destroy (surface);
 }
 
 static void
@@ -1268,9 +1299,8 @@ desktop_init (AppearanceData *data,
   g_object_set (cr, "xpad", 5, "ypad", 5, NULL);
 
   gtk_cell_layout_pack_start (GTK_CELL_LAYOUT (data->wp_view), cr, TRUE);
-  gtk_cell_layout_set_attributes (GTK_CELL_LAYOUT (data->wp_view), cr,
-                                  "pixbuf", 0,
-                                  NULL);
+  gtk_cell_layout_set_cell_data_func (GTK_CELL_LAYOUT (data->wp_view), cr,
+                                      thumbnail_cell_data_func, NULL, NULL);
 
   cr = gtk_cell_renderer_pixbuf_new ();
   create_button_images (data);
