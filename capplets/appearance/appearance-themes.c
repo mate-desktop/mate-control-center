@@ -138,19 +138,165 @@ static GdkPixbuf* theme_get_thumbnail_from_cache(MateThemeMetaInfo* info, Appear
 	return thumb;
 }
 
+/* A theme can ship a picture of itself in its metatheme directory: preview.png
+ * and, for HiDPI screens, preview@2x.png. It can show what the rendered Marco
+ * mockup cannot, such as the wallpaper and the panel. Themes without one keep
+ * the rendered preview. */
+static GdkPixbuf* theme_load_tile(GFile* theme_dir, const char* name)
+{
+	GFile* tile = g_file_get_child(theme_dir, name);
+	GdkPixbuf* pixbuf = NULL;
+
+	if (g_file_query_exists(tile, NULL))
+	{
+		gchar* filename = g_file_get_path(tile);
+		pixbuf = gdk_pixbuf_new_from_file(filename, NULL);
+		g_free(filename);
+	}
+
+	g_object_unref(tile);
+	return pixbuf;
+}
+
+/* The desktop scale: 2 on a HiDPI screen that ships preview@2x.png, else 1.
+ * gdk_display_get_monitor returns a borrowed reference, so the monitor is
+ * not unreffed. */
+static gint theme_desktop_scale(void)
+{
+	GdkDisplay* display = gdk_display_get_default();
+	GdkMonitor* monitor = display != NULL ? gdk_display_get_monitor(display, 0) : NULL;
+
+	return monitor != NULL ? gdk_monitor_get_scale_factor(monitor) : 1;
+}
+
+static GdkPixbuf* theme_load_preview(MateThemeMetaInfo* info)
+{
+	GdkPixbuf* pixbuf;
+	GFile* theme_file;
+	GFile* theme_dir;
+	gint scale;
+
+	/* The custom theme is assembled from GSettings and has no directory. */
+	if (info->path == NULL)
+		return NULL;
+
+	theme_file = g_file_new_for_path(info->path);
+	theme_dir = g_file_get_parent(theme_file);
+	g_object_unref(theme_file);
+	if (theme_dir == NULL)
+		return NULL;
+
+	scale = theme_desktop_scale();
+
+	pixbuf = scale >= 2 ? theme_load_tile(theme_dir, "preview@2x.png")
+	                    : theme_load_tile(theme_dir, "preview.png");
+	if (pixbuf == NULL)
+		pixbuf = scale >= 2 ? theme_load_tile(theme_dir, "preview.png")
+	                     : theme_load_tile(theme_dir, "preview@2x.png");
+
+	g_object_unref(theme_dir);
+	return pixbuf;
+}
+
+/* Every card in the theme grid is 128 px wide or high, the size of the shipped
+ * preview.png, and holds as many pixels as the screen can show there: 256 at
+ * scale 2.  A theme whose tile is missing or older, a cached thumbnail, or the
+ * stock Marco mockup for the custom theme would otherwise reach the grid at its
+ * own size and make the rows ragged (#476).  One uniform, compact grid is
+ * measured at four columns and three rows of the 790x560 default dialog,
+ * twelve themes visible. */
+#define THEME_CARD_SIZE 128
+
+static GdkPixbuf* theme_scale_to_card(GdkPixbuf* pixbuf)
+{
+	const gint card = THEME_CARD_SIZE * MAX(theme_desktop_scale(), 1);
+	gint width;
+	gint height;
+	gint bigger;
+
+	if (pixbuf == NULL)
+		return NULL;
+
+	width = gdk_pixbuf_get_width(pixbuf);
+	height = gdk_pixbuf_get_height(pixbuf);
+
+	if (width < 1 || height < 1)
+		return g_object_ref(pixbuf);
+
+	if (width == card && height == card)
+		return g_object_ref(pixbuf);
+
+	/* Fit inside the card and keep the aspect ratio. */
+	bigger = width > height ? width : height;
+	width = width * card / bigger;
+	height = height * card / bigger;
+	if (width < 1)
+		width = 1;
+	if (height < 1)
+		height = 1;
+
+	return gdk_pixbuf_scale_simple(pixbuf, width, height, GDK_INTERP_BILINEAR);
+}
+
+/* A pixbuf in a cell is drawn at its natural size times the screen scale, which
+ * blurs it on a HiDPI screen.  Hand the renderer a surface that knows its own
+ * scale instead: a 256 px card takes the room of 128 and shows every pixel. */
+static void theme_card_cell_data_func(GtkCellLayout* layout, GtkCellRenderer* renderer, GtkTreeModel* model, GtkTreeIter* iter, gpointer user_data)
+{
+	GdkPixbuf* pixbuf = NULL;
+	cairo_surface_t* surface = NULL;
+
+	gtk_tree_model_get(model, iter, COL_THUMBNAIL, &pixbuf, -1);
+
+	if (pixbuf != NULL)
+	{
+		gint bigger = MAX(gdk_pixbuf_get_width(pixbuf), gdk_pixbuf_get_height(pixbuf));
+
+		surface = gdk_cairo_surface_create_from_pixbuf(pixbuf, MAX(bigger / THEME_CARD_SIZE, 1), NULL);
+		g_object_unref(pixbuf);
+	}
+
+	g_object_set(renderer, "surface", surface, NULL);
+
+	if (surface != NULL)
+		cairo_surface_destroy(surface);
+}
+
 static void
 theme_thumbnail_done_cb (GdkPixbuf *pixbuf, gchar *theme_name, AppearanceData *data)
 {
-  theme_thumbnail_update (pixbuf, theme_name, data, TRUE);
+  GdkPixbuf* card = theme_scale_to_card(pixbuf);
+
+  theme_thumbnail_update (card, theme_name, data, TRUE);
+
+  if (card != NULL)
+    g_object_unref (card);
 }
 
 static void theme_thumbnail_generate(MateThemeMetaInfo* info, AppearanceData* data)
 {
-	GdkPixbuf* thumb = theme_get_thumbnail_from_cache(info, data);
+	GdkPixbuf* thumb = theme_load_preview(info);
 
 	if (thumb != NULL)
 	{
-		theme_thumbnail_update(thumb, info->name, data, FALSE);
+		GdkPixbuf* card = theme_scale_to_card(thumb);
+
+		theme_thumbnail_update(card, info->name, data, FALSE);
+
+		g_object_unref(card);
+		g_object_unref(thumb);
+		return;
+	}
+
+	thumb = theme_get_thumbnail_from_cache(info, data);
+
+	if (thumb != NULL)
+	{
+		GdkPixbuf* card = theme_scale_to_card(thumb);
+
+		theme_thumbnail_update(card, info->name, data, FALSE);
+
+		g_object_unref(card);
 		g_object_unref(thumb);
 	}
 	else
@@ -1046,8 +1192,8 @@ void themes_init(AppearanceData* data)
   g_object_set (renderer, "xpad", 5, "ypad", 5,
                           "xalign", 0.5, "yalign", 1.0, NULL);
   gtk_cell_layout_pack_start (GTK_CELL_LAYOUT (icon_view), renderer, FALSE);
-  gtk_cell_layout_set_attributes (GTK_CELL_LAYOUT (icon_view), renderer,
-                                  "pixbuf", COL_THUMBNAIL, NULL);
+  gtk_cell_layout_set_cell_data_func (GTK_CELL_LAYOUT (icon_view), renderer,
+                                      theme_card_cell_data_func, NULL, NULL);
 
   renderer = gtk_cell_renderer_text_new ();
   g_object_set (renderer, "alignment", PANGO_ALIGN_CENTER,
