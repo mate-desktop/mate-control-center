@@ -1819,8 +1819,10 @@ mate_theme_color_scheme_parse (const gchar *scheme,
     return FALSE;
 
   /* initialise the array */
-  for (i = 0; i < NUM_SYMBOLIC_COLORS; i++)
+  for (i = 0; i < NUM_SYMBOLIC_COLORS; i++) {
     colors[i].red = colors[i].green = colors[i].blue = 0;
+    colors[i].alpha = 1;
+  }
 
   /* The color scheme string consists of name:color pairs, separated by
    * newlines, so first we split the string up by new line */
